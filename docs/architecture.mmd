@@ -1,0 +1,21 @@
+flowchart LR
+  HF["Hugging Face<br/>Amazon Reviews 2023"] -->|"CloudShell<br/>curl | aws s3 cp"| RAW
+  subgraph S3["S3 data lake (ap-southeast-2)"]
+    RAW["raw/<br/>25.9 GiB JSONL"]
+    SAMPLE["curated/<br/>2022+ reviews 3.1 GiB<br/>+ metadata 4.9 GiB"]
+    CUR["processed/ + results/<br/>Parquet, model"]
+  end
+  subgraph EC2["EC2 m7i-flex.large (2 vCPU, 8 GB)"]
+    SPARK["PySpark<br/>clean · features · aggregates"]
+    IF["Isolation Forest<br/>+ rules"]
+    PG[("PostgreSQL<br/>120,919 reviewers scored<br/>4,399 flagged")]
+    AG["LangGraph agent<br/>SQL · explain · what-if · chart"]
+    UI["Streamlit<br/>dashboard + chat"]
+  end
+  RAW -->|"filter 2022+"| SAMPLE --> SPARK
+  SPARK --> IF --> PG
+  SPARK --> PG
+  SPARK -.->|"sync back"| CUR
+  PG --> AG --> UI
+  LLM["Gemini API (or Claude)"] <--> AG
+  UI <--> USER["Analyst"]

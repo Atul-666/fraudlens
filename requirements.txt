@@ -1,0 +1,14 @@
+pyspark>=4.0
+pandas
+pyarrow
+scikit-learn
+joblib
+sqlalchemy>=2.0
+psycopg[binary]
+streamlit
+plotly
+anthropic
+langgraph
+langchain-anthropic
+langchain-core
+langchain-google-genai
