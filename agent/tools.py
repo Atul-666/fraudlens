@@ -18,7 +18,7 @@ import joblib
 import pandas as pd
 import plotly.express as px
 from langchain_core.tools import tool
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config  # noqa: E402
@@ -27,7 +27,7 @@ from model.scoring import score_profile as _score_profile  # noqa: E402
 MAX_ROWS = 200        # hard cap on rows a query may return
 SHOW_ROWS = 40        # rows passed back to the LLM
 FORBIDDEN = re.compile(r"\b(insert|update|delete|drop|alter|create|grant|revoke|truncate|copy|vacuum|"
-                       r"comment|call|do|execute|prepare|listen|notify|set|reset|lock|pg_sleep)\b", re.I)
+                       r"comment|call|do|execute|prepare|listen|notify|set|reset|lock|pg_sleep|attach|detach|pragma)\b", re.I)
 
 # Charts made during the current question; the UI collects and clears them.
 CHART_SINK: list = []
@@ -37,7 +37,30 @@ CHART_SINK: list = []
 def reader_engine():
     """Read-only connection for the agent (separate DB role that can only SELECT)."""
     url = os.environ.get("DATABASE_URL_READONLY", config.DATABASE_URL)
-    return create_engine(url, pool_pre_ping=True)
+    if not url.startswith("sqlite"):
+        return create_engine(url, pool_pre_ping=True)
+    # SQLite snapshot (hosted mode): opened read-only by the URL; add a 15-second limit per query.
+    eng = create_engine(url, connect_args={"check_same_thread": False})
+
+    started: dict[int, float] = {}
+
+    @event.listens_for(eng, "connect")
+    def _limit(dbapi_conn, _rec):
+        import time
+        key = id(dbapi_conn)
+        dbapi_conn.set_progress_handler(
+            lambda: 1 if time.monotonic() - started.get(key, time.monotonic()) > 15 else 0, 100_000)
+
+    @event.listens_for(eng, "before_cursor_execute")
+    def _start(conn, *_a):
+        import time
+        started[id(conn.connection.dbapi_connection)] = time.monotonic()
+    return eng
+
+
+def sql_dialect() -> str:
+    url = os.environ.get("DATABASE_URL_READONLY", config.DATABASE_URL)
+    return "SQLite" if url.startswith("sqlite") else "PostgreSQL"
 
 
 @lru_cache(maxsize=1)

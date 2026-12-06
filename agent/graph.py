@@ -23,7 +23,7 @@ from agent import tools as T  # noqa: E402
 SYSTEM_PROMPT = """You are FraudLens, an analyst assistant for suspicious-review detection on Amazon Electronics
 reviews (Amazon Reviews 2023, McAuley Lab). You answer ONLY from tool results; never invent numbers.
 
-Database (PostgreSQL, read-only). Main objects:
+Database ({dialect}, read-only). Main objects:
 - v_reviewer: one row per scored reviewer = reviewer_features + reviewer_scores. Columns: reviewer_id, n_reviews,
   span_days, reviews_per_day, max_reviews_one_day, avg_rating, rating_std, pct_five_star, pct_one_star,
   verified_ratio, avg_abs_dev_from_product, dup_text_ratio, avg_review_len, avg_helpful_votes, n_stores,
@@ -41,7 +41,7 @@ Database (PostgreSQL, read-only). Main objects:
   review_date, title, text_snippet): every review written by a flagged reviewer.
 
 Key facts: is_flagged = model_flag (top {top_pct}% by Isolation Forest score) OR at least 2 rules. Only reviewers
-with {min_reviews}+ reviews since 2020 are scored. There are no fraud labels, so a flag means "unusual", not
+with {min_reviews}+ reviews in the working set are scored. There are no fraud labels, so a flag means "unusual", not
 "proven fraud". There is no seller id; stores are the closest thing.
 
 Tools: run_sql for lookups and aggregates; explain_reviewer for "why was X flagged"; score_profile for
@@ -52,7 +52,8 @@ numbers, and mention which tool/query they came from. Say so if the data cannot 
 
 def build_graph(llm):
     llm_with_tools = llm.bind_tools(T.TOOLS)
-    prompt = SYSTEM_PROMPT.format(top_pct=config.CONTAMINATION_TOP_PCT, min_reviews=config.MIN_REVIEWS_TO_SCORE)
+    prompt = SYSTEM_PROMPT.format(top_pct=config.CONTAMINATION_TOP_PCT, min_reviews=config.MIN_REVIEWS_TO_SCORE,
+                                   dialect=T.sql_dialect())
 
     def agent_node(state: MessagesState):
         return {"messages": [llm_with_tools.invoke([SystemMessage(prompt)] + state["messages"])]}

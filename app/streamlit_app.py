@@ -5,6 +5,7 @@ Needs DATABASE_URL (owner, used to save chat history) and DATABASE_URL_READONLY 
 Set GOOGLE_API_KEY (Gemini) or ANTHROPIC_API_KEY (Claude) for the LLM agent; without one the chat runs offline.
 """
 import json
+import os
 import sys
 import uuid
 from pathlib import Path
@@ -18,6 +19,13 @@ import streamlit as st
 from sqlalchemy import create_engine, text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Hosted on Streamlit Community Cloud: API keys come from the app's Secrets settings.
+try:
+    for _k in ("GOOGLE_API_KEY", "FRAUDLENS_GEMINI_MODEL", "ANTHROPIC_API_KEY"):
+        if _k in st.secrets and not os.environ.get(_k):
+            os.environ[_k] = str(st.secrets[_k])
+except Exception:  # no secrets file: fine, the chat runs offline
+    pass
 import config  # noqa: E402
 from agent import graph as G  # noqa: E402
 from agent.tools import reader_engine  # noqa: E402
@@ -65,7 +73,7 @@ def style(fig, height=340, legend_top=False):
 
 
 def show(fig, key=None):
-    st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False}, key=key)
+    st.plotly_chart(fig, width="stretch", config={"displaylogo": False}, key=key)
 
 
 # ------------------------------------------------------------------ data
@@ -78,6 +86,9 @@ def q(sql: str, **params) -> pd.DataFrame:
 @st.cache_data(ttl=600)
 def reviewers() -> pd.DataFrame:
     df = q("SELECT * FROM v_reviewer")
+    for c in ["model_flag", "is_flagged", "rule_burst", "rule_extreme_ratings", "rule_low_verified",
+              "rule_duplicate_text", "rule_high_volume"]:  # SQLite stores these as 0/1
+        df[c] = df[c].fillna(0).astype(bool)
     for c in config.FEATURE_COLS:  # percentile of each feature among all scored reviewers (for the radar)
         df[c + "__pct"] = df[c].rank(pct=True) * 100
     return df
@@ -124,7 +135,7 @@ with st.sidebar:
                      "meta_raw_rows", "meta_products"]
             cs = stats["s01_cleaning_stats"]
             st.dataframe(pd.DataFrame([(s_, f"{cs[s_]:,}") for s_ in order if s_ in cs], columns=["step", "rows"]),
-                         hide_index=True, use_container_width=True)
+                         hide_index=True, width="stretch")
 
 mt = mt_all[(mt_all["review_month"] >= m_from) & (mt_all["review_month"] <= m_to)]
 f = rv[rv["n_reviews"] >= min_reviews]
@@ -228,7 +239,7 @@ with tab_rev:
             "pct_five_star", "dup_text_ratio", "n_rules", "is_flagged", "reasons"]
     table = f.sort_values("anomaly_rank")[cols].head(300)
     ev = st.dataframe(
-        table, hide_index=True, use_container_width=True, height=330, on_select="rerun", selection_mode="single-row",
+        table, hide_index=True, width="stretch", height=330, on_select="rerun", selection_mode="single-row",
         column_config={
             "anomaly_pct": st.column_config.ProgressColumn("unusualness", min_value=0, max_value=100, format="%.1f"),
             "verified_ratio": st.column_config.ProgressColumn("verified", min_value=0, max_value=1, format="%.2f"),
@@ -264,10 +275,11 @@ with tab_rev:
             show(style(fig, height=420, legend_top=True))
         evid = q("SELECT review_date, rating, verified_purchase, store, product_title, text_snippet "
                  "FROM flagged_reviews WHERE reviewer_id = :r ORDER BY review_date LIMIT 50", r=pick)
+        evid["verified_purchase"] = evid["verified_purchase"].fillna(0).astype(bool)
         with b:
             st.markdown("**Evidence: their reviews**" if len(evid) else "_No stored reviews (reviewer not flagged)._")
             if len(evid):
-                st.dataframe(evid, hide_index=True, use_container_width=True, height=380,
+                st.dataframe(evid, hide_index=True, width="stretch", height=380,
                              column_config={"rating": st.column_config.NumberColumn("★", format="%.0f"),
                                             "verified_purchase": st.column_config.CheckboxColumn("verified")})
 
@@ -303,7 +315,7 @@ with tab_store:
     with a:
         show(style(fig, height=520, legend_top=True))
     with b:
-        st.dataframe(pv.drop(columns=["short"]), hide_index=True, use_container_width=True, height=500,
+        st.dataframe(pv.drop(columns=["short"]), hide_index=True, width="stretch", height=500,
                      column_config={"rating_inflation": st.column_config.NumberColumn("stars added", format="%.2f"),
                                     "flagged_share": st.column_config.ProgressColumn("flagged share", min_value=0,
                                                                                      max_value=1, format="%.2f")})

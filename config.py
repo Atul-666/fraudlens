@@ -43,8 +43,18 @@ SPARK_DRIVER_MEMORY = os.environ.get("SPARK_DRIVER_MEMORY", "4g")
 SPARK_SHUFFLE_PARTITIONS = os.environ.get("SPARK_SHUFFLE_PARTITIONS", "64")
 SPARK_LOCAL_DIR = os.environ.get("SPARK_LOCAL_DIR", str(DATA_DIR / "spark_tmp"))
 
-# Database (SQLite for local tests, PostgreSQL on EC2)
-DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{DATA_DIR / 'fraudlens.db'}")
+# Database (SQLite for local tests, PostgreSQL on EC2).
+# Hosted mode (e.g. Streamlit Community Cloud): no DATABASE_URL set and a snapshot made by
+# db/export_snapshot.py in snapshot/ -> the dashboard reads that SQLite file, read-only.
+SNAPSHOT_DIR = ROOT / "snapshot"
+SNAPSHOT_DB = SNAPSHOT_DIR / "fraudlens.db"
+HOSTED = "DATABASE_URL" not in os.environ and SNAPSHOT_DB.exists()
+if HOSTED:
+    DATABASE_URL = f"sqlite:///file:{SNAPSHOT_DB}?mode=ro&uri=true"
+    if not Path(MODEL_PATH).exists() and (SNAPSHOT_DIR / "isolation_forest.joblib").exists():
+        MODEL_PATH = str(SNAPSHOT_DIR / "isolation_forest.joblib")
+else:
+    DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{DATA_DIR / 'fraudlens.db'}")
 
 # Agent
 LLM_MODEL = os.environ.get("FRAUDLENS_MODEL", "claude-sonnet-5-5")
