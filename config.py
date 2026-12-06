@@ -48,6 +48,18 @@ SPARK_LOCAL_DIR = os.environ.get("SPARK_LOCAL_DIR", str(DATA_DIR / "spark_tmp"))
 # db/export_snapshot.py in snapshot/ -> the dashboard reads that SQLite file, read-only.
 SNAPSHOT_DIR = ROOT / "snapshot"
 SNAPSHOT_DB = SNAPSHOT_DIR / "fraudlens.db"
+SNAPSHOT_GZ = SNAPSHOT_DIR / "fraudlens.db.gz"   # the repo ships it compressed (GitHub file-size limit)
+if "DATABASE_URL" not in os.environ and not SNAPSHOT_DB.exists() and SNAPSHOT_GZ.exists():
+    import gzip
+    import shutil
+    import tempfile
+    _db = Path(tempfile.gettempdir()) / "fraudlens_snapshot.db"
+    if not _db.exists() or _db.stat().st_mtime < SNAPSHOT_GZ.stat().st_mtime:
+        _tmp = _db.with_suffix(".part")
+        with gzip.open(SNAPSHOT_GZ, "rb") as fin, open(_tmp, "wb") as fout:
+            shutil.copyfileobj(fin, fout, 1 << 20)
+        _tmp.replace(_db)
+    SNAPSHOT_DB = _db
 HOSTED = "DATABASE_URL" not in os.environ and SNAPSHOT_DB.exists()
 if HOSTED:
     DATABASE_URL = f"sqlite:///file:{SNAPSHOT_DB}?mode=ro&uri=true"

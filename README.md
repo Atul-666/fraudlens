@@ -120,6 +120,20 @@ The dashboard runs on the EC2 instance as a systemd service (`fraudlens`) on por
 8501 only from the group's own IP addresses (no public access). The Gemini key lives only in the instance's `.env`
 (mode 600), never in the repo. Updates were pushed via S3 + SSM Run Command, so no SSH port is open.
 
+
+## Run the dashboard without AWS (hosted mode)
+`snapshot/` holds a read-only copy of the real results (SQLite, compressed, made with `db/export_snapshot.py`)
+plus the trained model. With no `DATABASE_URL` set, the app uses it automatically:
+
+```bash
+pip install -r app/requirements.txt
+streamlit run app/streamlit_app.py
+```
+
+To deploy on Streamlit Community Cloud: New app → this repo, branch `main`, main file `app/streamlit_app.py`.
+For the AI chat, add `GOOGLE_API_KEY` (and optionally `FRAUDLENS_GEMINI_MODEL = "gemini-3.1-flash-lite"`)
+under the app's Settings → Secrets; without a key the chat runs in offline mode.
+
 ---
 
 ## Run it on AWS (your group's steps)
