@@ -3,6 +3,9 @@
 Suspicious-reviewer detection on **Amazon Reviews 2023 (Electronics)** with a big-data pipeline on AWS and a
 conversational analyst agent on top.
 
+**Live demo:** https://fraudlens-pqee9jdsdakcb6l5xi2etd.streamlit.app/
+(free hosting: if it has been idle for a few days, click "wake up" and wait about 30 seconds)
+
 > A flag means *unusual behaviour*, not proven fraud. The dataset has no fraud labels, so the project uses
 > unsupervised anomaly detection (Isolation Forest) plus transparent rules, and reports a ranking that is
 > inspected by hand instead of an accuracy score.
